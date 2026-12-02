@@ -127,6 +127,11 @@ in separately. SSH tunnel creation (:2222) is unaffected.
   before requests reach sish, so a tunnel never sees visitors' sessions.
 - **Signed-out background requests** (fetch/XHR, websockets, images) get a
   plain 401; only page loads go to Google, so a reload signs back in.
+- **VS Code links from other sites** (Slack, docs): VS Code serve-web 1.145.3+
+  refuses its token cookie on requests another site started, so after it
+  accepts `?tkn=` and redirects, the redirect would 403. nginx turns that one
+  redirect into a `Refresh` from the tunnel's own origin. A wrong `tkn` still
+  gets VS Code's 403.
 - **Reserved:** `/oauth2/*` on every tunnel host is handled by the proxy; the
   apex `${DOMAIN}` (the SSO callback) and `origin.${DOMAIN}` never route to a
   tunnel, even if a VM binds that name.
@@ -159,6 +164,7 @@ policy plus **AllViewer** origin request policy covers all the forwarding):
 | Forward cookies and return `Set-Cookie` | Nobody can log in through CloudFront: the sign-in cookie is dropped, so login fails with a 403 or keeps bouncing to Google. |
 | HTTPS to the origin | Every tunnel loops: nginx redirects HTTP to HTTPS, and CloudFront hands the redirect back to the browser. |
 | Forward `Sec-Fetch-Mode` | Still works, but background requests start logins too, so a polling tab can occasionally break a login in progress (retrying fixes it). |
+| Forward `Sec-Fetch-Site` | VS Code links clicked from other sites (Slack, docs) get a 403 from VS Code; pasting the link into the address bar still works. |
 | TLS 1.3 to the origin | Every request through CloudFront gets a 502. CloudFront negotiates 1.3 to origins automatically (since Nov 2025); no setting controls it. |
 
 To confirm CloudFront reaches the box, browse a tunnel through CloudFront, then

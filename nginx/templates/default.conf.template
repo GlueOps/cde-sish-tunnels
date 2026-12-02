@@ -48,6 +48,7 @@ map $request_uri $o2p_rd {
 # Strip oauth2-proxy cookies so tunnel apps never see visitors' sessions.
 js_import cookies from /etc/nginx/njs/cookies.js;
 js_set $cookie_clean cookies.clean;
+js_import tkn from /etc/nginx/njs/tkn.js;
 
 # Only page loads start a login (and set a csrf cookie). Background fetches,
 # websockets and subresources get a plain 401, so polling tabs can't pile up
@@ -57,6 +58,12 @@ map $http_sec_fetch_mode $o2p_start_login {
     ""       1;
     navigate 1;
     default  0;
+}
+
+# Cross-site page loads carrying VS Code's ?tkn=, see nginx/njs/tkn.js.
+map "$request_method:$http_sec_fetch_site:$http_sec_fetch_mode:$arg_tkn" $tkn_bounce {
+    "~^GET:(cross-site|same-site):navigate:." 1;
+    default 0;
 }
 
 # Hosts that must never reach a tunnel: the apex hosts the SSO callback and
@@ -125,6 +132,7 @@ server {
         auth_request_set $auth_email $upstream_http_x_auth_request_email;
 
         proxy_pass http://sish;
+        js_header_filter tkn.bounce;
         proxy_set_header Host $host;
         proxy_set_header Cookie $cookie_clean;
         # Identity comes only from oauth2-proxy; blank anything a client

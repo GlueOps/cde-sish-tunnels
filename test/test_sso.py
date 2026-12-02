@@ -108,6 +108,37 @@ def main():
     check("app sees the public scheme and port (VS Code builds its websocket URL from them)",
           "X-Forwarded-Proto: https" in r.text and "X-Forwarded-Port: 443" in r.text)
 
+    # VS Code serve-web >=1.145.3 refuses its Strict token cookie on requests
+    # from another site; nginx turns its tkn-stripping redirect into a
+    # same-origin Refresh, but only once serve-web has accepted the token.
+    vsc = f"https://stall.{D}/vscode"
+    nav = {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+    cross_nav = {**nav, "Sec-Fetch-Site": "cross-site"}
+    for site in ("cross-site", "same-site"):
+        r = s.get(vsc + "?folder=/x&tkn=good", allow_redirects=False, headers={**nav, "Sec-Fetch-Site": site})
+        check(f"{site} link with a valid tkn becomes a same-origin Refresh",
+              r.status_code == 200 and r.headers.get("Refresh") == "0; url=/vscode?folder=/x"
+              and "Location" not in r.headers and "vscode-tkn=good" in r.headers.get("Set-Cookie", "")
+              and r.headers.get("Content-Type", "").startswith("text/html")
+              and r.headers.get("Cache-Control") == "no-store"
+              and "includeSubDomains" in r.headers.get("Strict-Transport-Security", ""),
+              f"{r.status_code} {r.headers.get('Refresh')} {r.headers.get('Location')}")
+    r = s.get(vsc + "?folder=/x", allow_redirects=False, headers={**nav, "Sec-Fetch-Site": "same-origin"})
+    check("the Refresh target loads with the cookie", r.status_code == 200 and r.text == "workbench", str(r.status_code))
+    r = s.get(vsc + "?folder=/etc&tkn=wrong", allow_redirects=False, headers=cross_nav)
+    check("cross-site link with a wrong tkn still gets the app's 403 (cookie already set)",
+          r.status_code == 403 and "Refresh" not in r.headers, str(r.status_code))
+    for label, method, url, headers in [
+        ("same-origin page load with tkn", "GET", vsc + "?tkn=good", {**nav, "Sec-Fetch-Site": "same-origin"}),
+        ("tkn without Sec-Fetch-Site", "GET", vsc + "?tkn=good", {}),
+        ("tkn link pasted into the address bar", "GET", vsc + "?tkn=good", {**nav, "Sec-Fetch-Site": "none"}),
+        ("cross-site fetch with tkn", "GET", vsc + "?tkn=good", {"Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "cross-site"}),
+        ("other app's redirect on a cross-site link with tkn", "GET", f"https://stall.{D}/redirect?tkn=good", cross_nav),
+    ]:
+        r = s.request(method, url, allow_redirects=False, headers=headers)
+        check(f"{label} keeps the app's redirect", r.status_code == 302 and "Refresh" not in r.headers,
+              f"{r.status_code} {r.headers.get('Refresh')}")
+
     session_cookie = next((c for c in s.cookies if c.name == "_oauth2_proxy"), None)
     left = (session_cookie.expires or 0) - time.time() if session_cookie else 0
     check("session cookie expires in 12h", 12 * 3600 - 300 < left <= 12 * 3600 + 60, f"{left:.0f}s")
