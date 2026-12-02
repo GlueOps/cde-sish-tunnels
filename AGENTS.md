@@ -10,11 +10,12 @@ See [README.md](./README.md) for the full picture.
 - `docker-compose.yml` — the whole stack: letsencrypt, nginx, oauth2-proxy, sish, authenticator.
 - `nginx/templates/default.conf.template` — TLS edge + `auth_request` to oauth2-proxy; `${DOMAIN}` is the only substituted variable.
 - `nginx/njs/cookies.js` — strips oauth2-proxy cookies before requests reach sish.
+- `nginx/njs/tkn.js` — makes VS Code `?tkn=` links clicked on other sites work (header filter).
 - `nginx/watch-cert.sh` — reloads nginx when the cert changes.
 - `auth/` — Flask TOFU SSH-key authenticator (sish's key-check webhook).
 - `deploy-hook.sh` — certbot hook copying certs into `./ssl`.
 - `MIGRATION.md` — one-time steps between specific versions.
-- `test/` — end-to-end SSO test (`run.sh`, compose override, checks in `test_sso.py`, tunnel app `stall_app.py`).
+- `test/` — end-to-end SSO test (`run.sh`, compose override, checks in `test_sso.py`, tunnel app `stall_app.py`, which also mimics VS Code serve-web's token check).
 - `.env.example` — every deploy-time setting, with comments.
 
 ## Build and test
@@ -38,6 +39,7 @@ Run it after any change to `docker-compose.yml`, `nginx/` or `auth/`.
 - TLS protocol/session settings live at http level in the nginx template so every server inherits them. Don't set `ssl_ecdh_curve` (the default prefers post-quantum X25519MLKEM768).
 - Keep sish's `--idle-connection-timeout` at 60s, see the comment on sish's command.
 - Keep `gzip_proxied any`, see the gzip comment in the nginx template.
+- `nginx/njs/tkn.js` may only rewrite a redirect that VS Code serve-web already authenticated (it sets `vscode-tkn`); bouncing on `?tkn=` alone lets a wrong token in on the cookie. Don't fix that 403 by stripping or overriding `Sec-Fetch-Site`, `--without-connection-token`, or pinning VS Code below 1.145.3: each weakens VS Code's token check.
 - Tunnel apps must never receive `_oauth2_proxy*` cookies: `nginx/njs/cookies.js` strips them (any count; regex map passes can be exhausted by parallel sign-ins).
 - Conventional Commits, release-please friendly (`feat!:` for breaking deploy changes).
 
