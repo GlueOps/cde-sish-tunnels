@@ -7,7 +7,7 @@ x-logging: &logging
 services:
   # DNS01 Let's Encrypt Certificate Manager (Route53 + Certbot)
   letsencrypt:
-    image: certbot/dns-route53:v5.9.0@sha256:2ba9a556fab15b5d3226a8c081108f8e27bed02794f4e54257fc8358cc053c1d
+    image: certbot/dns-route53:v5.10.0@sha256:c7bccbc3c8956ec93cebebd95961b1be1489eb30e15a4444f8bc96171bea56e3
     container_name: letsencrypt-dns
     restart: always
     logging: *logging
