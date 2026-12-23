@@ -103,7 +103,7 @@ services:
 
   # The SSH Server (upstream image, pinned by digest)
   sish:
-    image: ghcr.io/antoniomika/sish:v4.1.1@sha256:5936a5487d1825f425877857734c4160b47f5f2c03c15717161c27ba89c4483a
+    image: ghcr.io/antoniomika/sish:v4.2.1@sha256:2cbe1bb2bf54cc18eb02a168ba2c0b1ff3e2c3d631865ae60bbb85497831d48a
     container_name: sish
     restart: always
     logging: *logging
